@@ -13,6 +13,13 @@ from fastapi.websockets import WebSocketDisconnect
 from twilio.twiml.voice_response import VoiceResponse, Connect, Say, Stream
 from dotenv import load_dotenv
 
+# Create necessary directories
+RECORDINGS_DIR = "recordings"
+CONVERSATIONS_DIR = "conversations"
+
+os.makedirs(RECORDINGS_DIR, exist_ok=True)
+os.makedirs(CONVERSATIONS_DIR, exist_ok=True)
+
 BIO_MESSAGE = """Cheikh Youssouf Hassane DIALLO est un réformateur, chercheur, écrivain et homme politique malien. Ancien candidat aux élections présidentielles du Mali en 2002 et actuel président d'honneur de FUSI-MALI (Front Uni pour la Sauvegarde de l'Intégrité du Mali), il est né le 10 septembre 1953 à Fafa (Ansongo). Marié et père de 5 enfants, il est détenteur d'un Baccalauréat malien du lycée Franco-Arabe de Tombouctou, avec une spécialisation en Philosophie/Langues."""
 
 ECONOMIC_PRIORITIES = """
@@ -34,9 +41,6 @@ YOUTH_PRIORITIES = """
 • Renforcer les programmes de mentorat et leadership
 • Faciliter l'accès au financement pour les projets des jeunes
 """
-
-
-
 
 FULL_BIO = """Cheikh Youssouf Hassane DIALLO est un réformateur, chercheur, écrivain et homme politique malien. Ancien candidat aux élections présidentielles du Mali en 2002 et actuel président d'honneur de FUSI-MALI (Front Uni pour la Sauvegarde de l'Intégrité du Mali), il est né le 10 septembre 1953 à Fafa (Ansongo). Marié et père de 5 enfants, il est détenteur d'un Baccalauréat malien du lycée Franco-Arabe de Tombouctou, avec une spécialisation en Philosophie/Langues.
 
@@ -68,13 +72,22 @@ class AudioRecorder:
         self.frames = []
         self.call_sid = call_sid
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        self.filename = f"call_{call_sid}_{timestamp}.wav"
+        self.filename = os.path.join(RECORDINGS_DIR, f"call_{call_sid}_{timestamp}.wav")
+        self.conversation_data = []
+        self.conversation_filename = os.path.join(CONVERSATIONS_DIR, f"conversation_{call_sid}_{timestamp}.json")
         
     def add_frame(self, audio_data):
         decoded_audio = base64.b64decode(audio_data)
         self.frames.append(decoded_audio)
     
+    def add_conversation_data(self, data):
+        self.conversation_data.append({
+            'timestamp': datetime.now().isoformat(),
+            'data': data
+        })
+    
     def save(self):
+        # Save audio file
         with wave.open(self.filename, 'wb') as wf:
             wf.setnchannels(1)
             wf.setsampwidth(2)
@@ -84,7 +97,12 @@ class AudioRecorder:
                 pcm_frame = audioop.ulaw2lin(frame, 2)
                 pcm_frames += pcm_frame
             wf.writeframes(pcm_frames)
-        return self.filename
+            
+        # Save conversation JSON
+        with open(self.conversation_filename, 'w') as f:
+            json.dump(self.conversation_data, f, indent=2)
+            
+        return self.filename, self.conversation_filename
 
 class WebSocketConnectionManager:
     def __init__(self):
@@ -176,6 +194,9 @@ async def handle_media_stream(websocket: WebSocket):
             try:
                 async for message in websocket.iter_text():
                     data = json.loads(message)
+                    if recorder:
+                        recorder.add_conversation_data(data)
+                        
                     if data['event'] == 'media':
                         if not await validate_audio_payload(data['media']['payload']):
                             continue
@@ -202,8 +223,9 @@ async def handle_media_stream(websocket: WebSocket):
                             mark_queue.pop(0)
                     elif data['event'] == 'stop':
                         if recorder:
-                            filename = recorder.save()
-                            print(f"Call recording saved: {filename}")
+                            audio_file, conversation_file = recorder.save()
+                            print(f"Call recording saved: {audio_file}")
+                            print(f"Conversation data saved: {conversation_file}")
             except WebSocketDisconnect:
                 if recorder:
                     recorder.save()
@@ -337,7 +359,6 @@ async def initialize_session(openai_ws, is_initial=True):
     - Si vous ne comprenez pas une question, dites "Je ne comprends pas, pouvez-vous reformuler ?"
     - Si vous ne savez pas la réponse, dites "Je ne sais pas, voulez-vous en savoir plus ?"
     - Si vous ne connaissez pas la réponse, dites "Je ne connais pas, désolé, voulez-vous en savoir plus ?"
-    
     """
     
     content = BIO_MESSAGE if is_initial else FULL_BIO
@@ -351,7 +372,7 @@ async def initialize_session(openai_ws, is_initial=True):
             "voice": VOICE,
             "instructions": f"{base_instructions}\n{content}",
             "modalities": ["text", "audio"],
-                            }
+        }
     }
     print('Sending session update:', json.dumps(session_update))
     try:
@@ -363,5 +384,3 @@ async def initialize_session(openai_ws, is_initial=True):
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run(app, host="0.0.0.0", port=PORT)
-
-#end of code
