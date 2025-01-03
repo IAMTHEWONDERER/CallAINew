@@ -1,0 +1,145 @@
+{
+    "settings.json": {
+      "app": {
+        "name": "Twilio-OpenAI Voice Assistant",
+        "version": "1.0.0",
+        "port": 8000,
+        "host": "0.0.0.0",
+        "debug": false,
+        "environment": "development",
+        "allowed_origins": ["*"],
+        "voice": "alloy"
+      },
+      "openai": {
+        "max_retries": 3,
+        "timeout": 30,
+        "heartbeat_interval": 30,
+        "model": "gpt-4o-realtime-preview",
+        "websocket_url": "wss://api.openai.com/v1/realtime",
+        "log_event_types": [
+          "error",
+          "response.content.done",
+          "rate_limits.updated",
+          "response.done",
+          "input_audio_buffer.committed",
+          "input_audio_buffer.speech_stopped",
+          "input_audio_buffer.speech_started",
+          "session.created"
+        ],
+        "conversation_settings": {
+          "max_turns": 10,
+          "max_duration_minutes": 30,
+          "idle_timeout_seconds": 300
+        }
+      },
+      "twilio": {
+        "webhook_path": "/incoming-call",
+        "stream_path": "/media-stream",
+        "twiml": {
+          "initial_pause": 1,
+          "welcome_message": "Please wait",
+          "start_message": "you can start talking!"
+        }
+      },
+      "audio": {
+        "channels": 1,
+        "sample_width": 2,
+        "framerate": 8000,
+        "format": "g711_ulaw",
+        "encoding": {
+          "input": "g711_ulaw",
+          "output": "g711_ulaw"
+        },
+        "processing": {
+          "noise_reduction": true,
+          "echo_cancellation": true,
+          "automatic_gain_control": true
+        },
+        "quality": {
+          "min_duration_ms": 100,
+          "max_duration_ms": 15000,
+          "silence_threshold_db": -40
+        }
+      },
+      "storage": {
+        "recordings_dir": "data/recordings",
+        "conversations_dir": "data/conversations",
+        "retention": {
+          "recordings_days": 30,
+          "conversations_days": 90
+        },
+        "formats": {
+          "audio": "wav",
+          "metadata": "json"
+        },
+        "compression": {
+          "enabled": true,
+          "format": "zip",
+          "older_than_days": 7
+        }
+      },
+      "logging": {
+        "level": "INFO",
+        "format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        "handlers": {
+          "console": {
+            "enabled": true,
+            "level": "INFO"
+          },
+          "file": {
+            "enabled": true,
+            "level": "DEBUG",
+            "filename": "app.log",
+            "max_size_mb": 10,
+            "backup_count": 5
+          }
+        },
+        "components": {
+          "websocket": "DEBUG",
+          "audio": "INFO",
+          "openai": "INFO",
+          "twilio": "INFO"
+        }
+      },
+      "security": {
+        "ssl_enabled": true,
+        "cors_enabled": true,
+        "rate_limiting": {
+          "enabled": true,
+          "max_requests": 100,
+          "time_window_seconds": 60
+        },
+        "authentication": {
+          "required": true,
+          "type": "bearer_token"
+        }
+      },
+      "monitoring": {
+        "enabled": true,
+        "metrics": {
+          "request_duration": true,
+          "active_connections": true,
+          "error_rate": true,
+          "audio_quality": true
+        },
+        "alerts": {
+          "error_threshold": 0.05,
+          "latency_threshold_ms": 1000,
+          "notification_channels": ["email", "slack"]
+        }
+      },
+      "maintenance": {
+        "cleanup": {
+          "enabled": true,
+          "schedule": "0 0 * * *",
+          "delete_old_files": true,
+          "compress_old_files": true
+        },
+        "backup": {
+          "enabled": true,
+          "schedule": "0 0 * * 0",
+          "retention_copies": 4
+        }
+      }
+    }
+  }
